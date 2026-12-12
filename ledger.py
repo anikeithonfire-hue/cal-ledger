@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import math
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -71,6 +72,25 @@ def queue(db, as_of):
     ).fetchall()
 
 
+def read_sweep(source):
+    """Stream a three-column sweep so a late error aborts the transaction."""
+    rows = csv.reader(source, strict=True)
+    if next(rows, None) != ["direction", "point_pct", "measured_ma"]:
+        raise ValueError("expected direction,point_pct,measured_ma")
+    for row in rows:
+        if len(row) != 3:
+            raise ValueError(f"line {rows.line_num}: expected 3 fields, got {len(row)}")
+        direction, point, current = row
+        try:
+            point = int(point)
+            current = float(current)
+        except ValueError as exc:
+            raise ValueError(f"line {rows.line_num}: invalid point or current") from exc
+        if not math.isfinite(current):
+            raise ValueError(f"line {rows.line_num}: current must be finite")
+        yield direction, point, current
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=":memory:")
@@ -92,18 +112,17 @@ def main():
     if args.seed or (args.db == ":memory:" and not args.run):
         seed(db)
     if args.run:
-        with args.import_csv.open(newline="", encoding="utf-8-sig") as source:
-            reader = csv.DictReader(source)
-            if reader.fieldnames != ["direction", "point_pct", "measured_ma"]:
-                parser.error("expected direction,point_pct,measured_ma")
-            record(
-                db,
-                *args.run,
-                (
-                    (r["direction"], int(r["point_pct"]), float(r["measured_ma"]))
-                    for r in reader
-                ),
-            )
+        try:
+            with args.import_csv.open(newline="", encoding="utf-8-sig") as source:
+                record(db, *args.run, read_sweep(source))
+        except (
+            ValueError,
+            csv.Error,
+            sqlite3.IntegrityError,
+            OSError,
+            OverflowError,
+        ) as exc:
+            parser.error(f"cannot import {args.import_csv}: {exc}")
     results = queue(db, args.as_of)
     for row in [results[0].keys(), *results] if results else []:
         print(
