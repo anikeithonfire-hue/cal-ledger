@@ -1,0 +1,11 @@
+direction,point_pct,measured_ma
+up,0,4.01
+up,25,7.99
+up,50,12.03
+up,75,16.01
+up,100,20.01
+down,100,20.02
+down,75,16.02
+down,50,12.02
+down,25,8.01
+down,0,4.02
