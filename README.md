@@ -16,7 +16,7 @@ python ledger.py --db bench.db --import-csv sweep.csv --run BENCH-7 TT-607 2026-
 python ledger.py --db bench.db --as-of 2026-07-01
 ```
 
-The first command uses an in-memory demonstration. Run the initialization command once per new database. The five fields after `--run` are run ID, tag, ISO date, reference ID and absolute uncertainty in percent of span. Use [sweep.csv](sweep.csv) for the input format. The demonstration date is fixed at 2026-06-01 unless changed. The date controls due status for the latest records and does not rewind the database.
+The first command uses an in-memory demonstration. Run the initialization command once per new database. The five fields after `--run` are run ID, tag, ISO date, reference ID and absolute uncertainty in percent of span. Use [sweep.csv](sweep.csv) for the input format. Every row must have exactly three fields. If a row has an extra column, a missing value or a non-finite current, the import reports the line and rolls back the whole sweep. The demonstration date is fixed at 2026-06-01 unless changed. The date controls due status for the latest records and does not rewind the database.
 
 ## What the seed data reveals
 

@@ -1,7 +1,9 @@
 import sqlite3
 import unittest
+from io import StringIO
+from pathlib import Path
 
-from ledger import connect, initialize, queue, record, seed
+from ledger import connect, initialize, queue, read_sweep, record, seed
 
 
 def sweep(bias=0):
@@ -15,6 +17,35 @@ class LedgerTests(unittest.TestCase):
         self.db = connect()
         self.addCleanup(self.db.close)
         initialize(self.db)
+
+    def test_bad_last_line_never_seals_a_partial_run(self):
+        example = Path(__file__).with_name("sweep.csv").read_text()
+        for bad in [
+            "down,0,4.02,extra",
+            "down,0",
+            "down,0,nan",
+            "down,0,inf",
+            "down,0,?",
+        ]:
+            with self.subTest(bad=bad):
+                rows = read_sweep(StringIO(example.replace("down,0,4.02", bad)))
+                with self.assertRaisesRegex(ValueError, "line 11"):
+                    record(self.db, "bad", "TT-607", "2026-05-31", "REF", 0.05, rows)
+                self.assertFalse(self.db.in_transaction)
+                for table in ("reading", "calibration"):
+                    self.assertEqual(
+                        self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0],
+                        0,
+                    )
+
+    def test_example_import(self):
+        with Path(__file__).with_name("sweep.csv").open(newline="") as source:
+            record(
+                self.db, "ok", "TT-607", "2026-05-31", "REF", 0.05, read_sweep(source)
+            )
+        self.assertEqual(
+            self.db.execute("SELECT count(*) FROM reading").fetchone()[0], 10
+        )
 
     def test_all_queue_states(self):
         seed(self.db)
